@@ -3,6 +3,7 @@
 import argparse
 import sys
 from scanner import NetworkScanner
+from export import ScanExporter
 
 def main():
     parser = argparse.ArgumentParser(description='Network Scanner Tool')
@@ -11,14 +12,26 @@ def main():
                        help='Ports to scan (comma-separated)')
     parser.add_argument('-t', '--threads', type=int, default=50,
                        help='Number of threads to use')
+    parser.add_argument('-o', '--output', choices=['json', 'csv', 'xml'],
+                       help='Export results to file format')
+    parser.add_argument('-f', '--filename', help='Custom output filename')
     
     args = parser.parse_args()
     
     scanner = NetworkScanner(args.target, args.ports, args.threads)
     results = scanner.scan()
     
-    for result in results:
-        print(result)
+    if args.output:
+        exporter = ScanExporter(results)
+        
+        if args.output == 'json':
+            filename = exporter.to_json(args.filename)
+        elif args.output == 'csv':
+            filename = exporter.to_csv(args.filename)
+        elif args.output == 'xml':
+            filename = exporter.to_xml(args.filename)
+        
+        print(f"\n[*] Results exported to: {filename}")
 
 if __name__ == '__main__':
     main()
