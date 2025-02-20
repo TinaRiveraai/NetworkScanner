@@ -1,6 +1,7 @@
 import socket
 import threading
 import ipaddress
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from colorama import init, Fore, Style
 
@@ -9,17 +10,42 @@ init(autoreset=True)
 class NetworkScanner:
     def __init__(self, target, ports, max_threads=50):
         self.target = target
-        self.ports = [int(p.strip()) for p in ports.split(',')]
+        try:
+            self.ports = [int(p.strip()) for p in ports.split(',') if p.strip()]
+            if not self.ports:
+                raise ValueError("No valid ports provided")
+            
+            for port in self.ports:
+                if not (1 <= port <= 65535):
+                    raise ValueError(f"Port {port} is out of valid range (1-65535)")
+        except ValueError as e:
+            print(f"{Fore.RED}[!] Invalid port specification: {ports}")
+            print(f"[!] Error: {str(e)}{Style.RESET_ALL}")
+            sys.exit(1)
+        
+        if max_threads <= 0 or max_threads > 1000:
+            print(f"{Fore.RED}[!] Thread count must be between 1 and 1000{Style.RESET_ALL}")
+            sys.exit(1)
+        
         self.max_threads = max_threads
         self.lock = threading.Lock()
         self.results = []
     
     def parse_target(self):
         try:
-            network = ipaddress.ip_network(self.target, strict=False)
-            return [str(ip) for ip in network.hosts()]
-        except ValueError:
-            return [self.target]
+            if '/' in self.target:
+                network = ipaddress.ip_network(self.target, strict=False)
+                hosts = [str(ip) for ip in network.hosts()]
+                if len(hosts) == 0:
+                    hosts = [str(network.network_address)]
+                return hosts
+            else:
+                ipaddress.ip_address(self.target)
+                return [self.target]
+        except ValueError as e:
+            print(f"{Fore.RED}[!] Invalid target format: {self.target}")
+            print(f"[!] Error: {str(e)}{Style.RESET_ALL}")
+            sys.exit(1)
     
     def scan_host(self, host):
         try:
