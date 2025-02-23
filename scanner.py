@@ -2,14 +2,16 @@ import socket
 import threading
 import ipaddress
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from colorama import init, Fore, Style
 
 init(autoreset=True)
 
 class NetworkScanner:
-    def __init__(self, target, ports, max_threads=50):
+    def __init__(self, target, ports, max_threads=50, verbose=False):
         self.target = target
+        self.verbose = verbose
         try:
             self.ports = [int(p.strip()) for p in ports.split(',') if p.strip()]
             if not self.ports:
@@ -76,10 +78,17 @@ class NetworkScanner:
         return services.get(port, 'Unknown')
     
     def scan(self):
+        start_time = time.time()
         hosts = self.parse_target()
         live_hosts = []
         
+        if self.verbose:
+            print(f"{Fore.BLUE}[DEBUG] Target: {self.target}")
+            print(f"[DEBUG] Ports: {', '.join(map(str, self.ports))}")
+            print(f"[DEBUG] Threads: {self.max_threads}{Style.RESET_ALL}")
+        
         print(f"{Fore.CYAN}[*] Scanning {len(hosts)} hosts...{Style.RESET_ALL}")
+        host_start = time.time()
         
         with ThreadPoolExecutor(max_workers=self.max_threads) as executor:
             futures = [executor.submit(self.scan_host, host) for host in hosts]
@@ -92,12 +101,24 @@ class NetworkScanner:
                     with self.lock:
                         self.results.append(result)
                     print(result)
+                elif self.verbose:
+                    print(f"{Fore.RED}[-] Host {host} is DOWN{Style.RESET_ALL}")
+        
+        host_end = time.time()
+        host_scan_time = host_end - host_start
+        
+        if self.verbose:
+            print(f"{Fore.BLUE}[DEBUG] Host discovery took {host_scan_time:.2f} seconds{Style.RESET_ALL}")
         
         if not live_hosts:
             print(f"{Fore.RED}[-] No live hosts found{Style.RESET_ALL}")
+            total_time = time.time() - start_time
+            if self.verbose:
+                print(f"{Fore.BLUE}[DEBUG] Total scan time: {total_time:.2f} seconds{Style.RESET_ALL}")
             return self.results
         
         print(f"{Fore.CYAN}[*] Scanning ports on {len(live_hosts)} live hosts...{Style.RESET_ALL}")
+        port_start = time.time()
         
         with ThreadPoolExecutor(max_workers=self.max_threads) as executor:
             futures = []
@@ -105,13 +126,31 @@ class NetworkScanner:
                 for port in self.ports:
                     futures.append(executor.submit(self.scan_port, host, port))
             
+            completed = 0
             for future in futures:
                 host, port, is_open = future.result()
+                completed += 1
+                
                 if is_open:
                     service = self.get_service_name(port)
                     result = f"{Fore.YELLOW}[+] {host}:{port} ({service}) - OPEN{Style.RESET_ALL}"
                     with self.lock:
                         self.results.append(result)
                     print(result)
+                elif self.verbose:
+                    print(f"{Fore.RED}[-] {host}:{port} - CLOSED{Style.RESET_ALL}")
+                
+                if self.verbose and completed % 100 == 0:
+                    progress = (completed / len(futures)) * 100
+                    print(f"{Fore.BLUE}[DEBUG] Progress: {progress:.1f}% ({completed}/{len(futures)}){Style.RESET_ALL}")
+        
+        port_end = time.time()
+        port_scan_time = port_end - port_start
+        total_time = time.time() - start_time
+        
+        print(f"\n{Fore.CYAN}[*] Scan completed!")
+        print(f"[*] Host discovery: {host_scan_time:.2f}s")
+        print(f"[*] Port scanning: {port_scan_time:.2f}s") 
+        print(f"[*] Total time: {total_time:.2f}s{Style.RESET_ALL}")
         
         return self.results

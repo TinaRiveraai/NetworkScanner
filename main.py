@@ -15,10 +15,12 @@ def main():
     parser.add_argument('-o', '--output', choices=['json', 'csv', 'xml'],
                        help='Export results to file format')
     parser.add_argument('-f', '--filename', help='Custom output filename')
+    parser.add_argument('-v', '--verbose', action='store_true',
+                       help='Enable verbose output')
     
     args = parser.parse_args()
     
-    scanner = NetworkScanner(args.target, args.ports, args.threads)
+    scanner = NetworkScanner(args.target, args.ports, args.threads, args.verbose)
     results = scanner.scan()
     
     if args.output:
